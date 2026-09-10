@@ -20,7 +20,10 @@ data_path = f"data/thermal_fea_synthetic/{CASE}.csv"
 out_root = Path("04_outputs/v3_fire_scenario/iso834_optionABC_ensemble")
 out_root.mkdir(parents=True, exist_ok=True)
 
-SEEDS = [42, 123, 2024]
+SEEDS = [int(x) for x in os.environ.get("SEEDS", "42,123,2024").split(",")]
+# RESUME=1 (기본): training_log.csv 가 있는 seed는 완료된 것으로 보고 건너뛴다.
+# RESUME=0 으로 두면 항상 전부 재학습. (2026-09-10 추가 — 알고리즘 변경 없음)
+RESUME = os.environ.get("RESUME", "1") != "0" 
 EPOCHS_ADAM = 500
 LBFGS_STEPS = 250
 BATCH = 2048
@@ -168,10 +171,39 @@ def train_one_seed(seed):
             'elapsed': elapsed, 'D': D}
 
 
+def load_completed(seed):
+    """이미 끝난 seed의 결과를 디스크에서 복원. 미완이면 None.
+
+    training_log.csv 는 seed 학습이 끝나야만 기록되므로 완료 판정 기준으로 쓴다.
+    (best_model.pt 는 학습 도중에도 갱신되므로 기준이 될 수 없다.)
+    D 는 load_4d_dataset(seed) 가 결정론적이라 그대로 재구성된다.
+    """
+    out = out_root / f"seed{seed}"
+    log_csv = out / "training_log.csv"
+    if not (log_csv.exists() and (out / "best_model.pt").exists()):
+        return None
+    df = pd.read_csv(log_csv)
+    if len(df) == 0 or "combined" not in df.columns:
+        return None
+    row = df.loc[df["combined"].idxmin()]
+    return {"seed": seed,
+            "T_nmae": float(row["T_nmae"]),
+            "uvw_nmae": float(row["uvw_nmae"]),
+            "combined": float(row["combined"]),
+            "elapsed": 0.0,
+            "D": load_4d_dataset(data_path, val_ratio=0.2, seed=seed)}
+
+
 # ── 3 seed 학습 ──
 results = []
 for s in SEEDS:
-    results.append(train_one_seed(s))
+    done = load_completed(s) if RESUME else None
+    if done is not None:
+        print("")
+        print(f"[seed {s}] 이미 완료됨 - 건너뜀 (combined={done['combined']*100:.4f}%)")
+        results.append(done)
+    else:
+        results.append(train_one_seed(s))
 
 # ── Ensemble 평가 (검증점에서 3 모델 예측 평균) ──
 print("\n" + "="*70); print("앙상블 평가 (검증점에서 3 모델 예측 평균)"); print("="*70)
