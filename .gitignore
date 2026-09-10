@@ -96,3 +96,12 @@ logs/
 *.bak
 *.backup
 *~
+
+# venv (이 프로젝트)
+.venv/
+
+# 생성 데이터 (스크립트로 결정론적 재생성 가능)
+data/thermal_fea_synthetic/*.csv
+01_followup/data/multifire/*.csv
+# 학습 체크포인트
+04_outputs/**/*.pt
