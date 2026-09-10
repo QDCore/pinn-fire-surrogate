@@ -1,0 +1,10 @@
+{
+  "method": "lbfgs_extended_from_v2",
+  "starting_comb": 0.0023995382362045348,
+  "best_T_nmae": 0.001196273835375905,
+  "best_uvw_nmae": 0.0005129685159772635,
+  "best_combined": 0.0008546211756765842,
+  "best_step": 249,
+  "lbfgs_steps_total": 250,
+  "elapsed_seconds": 689.577538728714
+}

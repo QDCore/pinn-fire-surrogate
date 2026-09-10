@@ -1,0 +1,1 @@
+epoch,train_loss,data_loss,physics_loss,val_T_mse,val_u_mse,val_T_nmae,val_T_nmse,val_u_nmae,val_u_nmse,temp_loss_weight,E,nu,alpha,k,lr,elapsed_sec

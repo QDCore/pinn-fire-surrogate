@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>플라스틱 원통 변형 시뮬레이션</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            background: linear-gradient(45deg, #FFD700, #FFA500);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .simulation-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        
+        .animation-container {
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 15px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+        
+        .animation-container h3 {
+            color: #333;
+            margin-top: 0;
+            font-size: 1.3em;
+        }
+        
+        .gif-animation {
+            max-width: 100%;
+            height: auto;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            margin-bottom: 15px;
+        }
+        
+        .info-panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 25px;
+            margin-top: 30px;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-top: 20px;
+        }
+        
+        .stat-card {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+        }
+        
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #FFD700;
+        }
+        
+        .stat-label {
+            font-size: 0.9em;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+        
+        .controls {
+            text-align: center;
+            margin-top: 20px;
+        }
+        
+        .btn {
+            background: linear-gradient(45deg, #FF6B6B, #4ECDC4);
+            border: none;
+            color: white;
+            padding: 12px 25px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-size: 1em;
+            margin: 0 10px;
+            transition: transform 0.3s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+        
+        .description {
+            font-size: 1.1em;
+            line-height: 1.6;
+            text-align: center;
+            margin-bottom: 20px;
+            opacity: 0.9;
+        }
+        
+        @media (max-width: 768px) {
+            .simulation-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .container {
+                padding: 20px;
+            }
+            
+            h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔬 플라스틱 원통 변형 시뮬레이션</h1>
+        
+        <div class="description">
+            학습된 PINN(Physics-Informed Neural Networks) 모델을 사용한<br>
+            플라스틱 원통의 압축 변형 과정 실시간 시뮬레이션
+        </div>
+        
+        <div class="simulation-grid">
+            <div class="animation-container">
+                <h3>🎬 플라스틱 원통 압축 시뮬레이션</h3>
+                <img src="plastic_cylinder_deformation.gif" alt="플라스틱 원통 변형" class="gif-animation">
+                <p style="color: #666; font-size: 0.9em;">
+                    30% 압축률까지의 단계별 변형 과정<br>
+                    (51프레임, HDPE 재질)
+                </p>
+            </div>
+            
+            <div class="animation-container">
+                <h3>📊 이전 시뮬레이션 결과</h3>
+                <img src="pinn_deformation_20251120_073031.gif" alt="PINN 변형" class="gif-animation">
+                <p style="color: #666; font-size: 0.9em;">
+                    일반적인 PINN 변형 시뮬레이션<br>
+                    (비교 참조용)
+                </p>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h2>📈 시뮬레이션 성과</h2>
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value">30%</div>
+                    <div class="stat-label">최대 압축률</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">0.094</div>
+                    <div class="stat-label">최대 변위 (mm)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">2.2</div>
+                    <div class="stat-label">평균 강성 (N/mm)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">51</div>
+                    <div class="stat-label">생성 프레임</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">900</div>
+                    <div class="stat-label">Young's Modulus (MPa)</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">0.42</div>
+                    <div class="stat-label">Poisson's Ratio</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="info-panel">
+            <h2>🔬 물리적 특성</h2>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 15px;">
+                <div>
+                    <h4>✅ 구현된 물리 현상</h4>
+                    <ul style="text-align: left;">
+                        <li>압축 하중에 의한 축 방향 변형</li>
+                        <li>Poisson 효과 (반지름 방향 팽창)</li>
+                        <li>응력 집중 (접촉부 근처)</li>
+                        <li>탄성 변형 에너지 보존</li>
+                    </ul>
+                </div>
+                <div>
+                    <h4>🎯 HDPE 플라스틱 특성</h4>
+                    <ul style="text-align: left;">
+                        <li>밀도: 0.96 g/cm³</li>
+                        <li>항복강도: 22 MPa</li>
+                        <li>탄성계수: 900 MPa</li>
+                        <li>포아송비: 0.42</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button class="btn" onclick="location.reload()">🔄 새로고침</button>
+            <button class="btn" onclick="window.open('../simulation_frames/', '_blank')">📁 프레임 보기</button>
+            <button class="btn" onclick="window.open('../visualization_results/', '_blank')">📊 분석 결과</button>
+        </div>
+        
+        <div style="text-align: center; margin-top: 30px; opacity: 0.7; font-size: 0.9em;">
+            <p>💡 애니메이션이 자동으로 반복 재생됩니다</p>
+            <p>🔧 PINN 기반 물리 시뮬레이션 | 생성일: 2025-11-22</p>
+        </div>
+    </div>
+</body>
+</html>

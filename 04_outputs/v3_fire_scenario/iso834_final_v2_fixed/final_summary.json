@@ -1,0 +1,18 @@
+{
+  "case": "iso834_cube",
+  "method": "fixed_weights",
+  "best_T_nmae": 0.003204649081453681,
+  "best_uvw_nmae": 0.0015944273909553885,
+  "best_combined": 0.0023995382362045348,
+  "best_epoch": 559,
+  "final_collo_size": 9600,
+  "n_train": 9600,
+  "n_val": 2400,
+  "model_params": 1090180,
+  "weights": {
+    "data": 1.0,
+    "heat_max": 0.0001,
+    "eq_max": 0.0001,
+    "ic_max": 0.01
+  }
+}

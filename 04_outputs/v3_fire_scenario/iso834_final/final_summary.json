@@ -1,0 +1,21 @@
+{
+  "case": "iso834_cube",
+  "best_T_nmae": 0.004294868558645248,
+  "best_uvw_nmae": 0.002123453887179494,
+  "best_combined": 0.003209161222912371,
+  "best_epoch": 559,
+  "final_sigma": [
+    1.7216811180114746,
+    1.0037486553192139,
+    0.9900282621383667,
+    0.23492270708084106
+  ],
+  "final_collo_size": 9600,
+  "n_train": 9600,
+  "n_val": 2400,
+  "model_params": 1090180,
+  "epochs_adam": 500,
+  "lbfgs_steps": 60,
+  "kappa": 0.0001,
+  "T_ref": 20.0
+}

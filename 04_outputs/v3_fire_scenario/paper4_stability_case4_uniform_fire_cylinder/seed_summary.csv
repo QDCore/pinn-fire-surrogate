@@ -1,0 +1,6 @@
+seed,T_nmae,uvw_nmae,combined,epoch_1pct,epoch_0.5pct,log_path
+42,0.011604171246290207,0.004156142007559538,0.007880156626924872,550,,04_outputs\v3_fire_scenario\paper4_stability_case4_uniform_fire_cylinder\seed42\training_log.csv
+123,0.013742136768996716,0.004587584640830755,0.009164860704913735,550,,04_outputs\v3_fire_scenario\paper4_stability_case4_uniform_fire_cylinder\seed123\training_log.csv
+2024,0.01414871122688055,0.004642325919121504,0.009395518573001027,559,,04_outputs\v3_fire_scenario\paper4_stability_case4_uniform_fire_cylinder\seed2024\training_log.csv
+777,0.013148931786417961,0.004358943086117506,0.008753937436267734,550,,04_outputs\v3_fire_scenario\paper4_stability_case4_uniform_fire_cylinder\seed777\training_log.csv
+314,0.013481158763170242,0.004959405865520239,0.00922028231434524,550,,04_outputs\v3_fire_scenario\paper4_stability_case4_uniform_fire_cylinder\seed314\training_log.csv

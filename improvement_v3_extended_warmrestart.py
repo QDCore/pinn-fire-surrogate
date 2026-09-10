@@ -1,0 +1,110 @@
+"""
+개선 v3 — v2 + 2순위
+  2순위: EPOCHS 500 → 1000, CosineAnnealingLR → CosineAnnealingWarmRestarts
+"""
+
+import sys
+sys.path.insert(0, '01_core_models')
+
+import torch
+import torch.nn as nn
+import torch.optim as optim
+import numpy as np
+import pandas as pd
+from pathlib import Path
+import warnings
+from thermal_data_loader import ThermalDataLoader
+from thermal_pinn_model import ThermalDeformationPINN
+
+warnings.filterwarnings("ignore")
+torch.manual_seed(123); np.random.seed(123)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print(f"Device: {device}")
+
+data_path = "data/thermal_fea_synthetic/case3_uniform_fire_block.csv"
+output_dir = Path("04_outputs/v3_fire_scenario/improvement_v3_extended_seed123")
+output_dir.mkdir(parents=True, exist_ok=True)
+
+print("\n" + "="*60)
+print("v3: v2 + 1000 epochs + CosineAnnealingWarmRestarts")
+print("="*60)
+
+dl = ThermalDataLoader(data_path, val_ratio=0.2, seed=123, normalize=False)
+coords, T, uvw = dl.coords, dl.T, dl.uvw
+tr, va = dl.train_idx, dl.val_idx
+c_tr, T_tr, u_tr = coords[tr], T[tr], uvw[tr]
+c_va, T_va, u_va = coords[va], T[va], uvw[va]
+
+c_m, c_s = c_tr.mean(axis=0), c_tr.std(axis=0) + 1e-12
+T_m, T_s = T_tr.mean(), T_tr.std() + 1e-12
+u_m, u_s = u_tr.mean(axis=0), u_tr.std(axis=0) + 1e-12
+
+nrm = lambda a, m, s: (a - m) / s
+c_tr_n = nrm(c_tr, c_m, c_s); T_tr_n = nrm(T_tr, T_m, T_s); u_tr_n = nrm(u_tr, u_m, u_s)
+c_va_n = nrm(c_va, c_m, c_s); T_va_n = nrm(T_va, T_m, T_s); u_va_n = nrm(u_va, u_m, u_s)
+
+model = ThermalDeformationPINN(
+    hidden_dim=128, num_layers=10,
+    temp_hidden_dim=512, disp_hidden_dim=256,
+    separate_branches=True
+).to(device)
+print(f"모델 파라미터 수: {sum(p.numel() for p in model.parameters()):,}")
+
+to_t = lambda a: torch.as_tensor(a, dtype=torch.float32).to(device)
+c_tr_t = to_t(c_tr_n); T_tr_t = to_t(T_tr_n); u_tr_t = to_t(u_tr_n)
+c_va_t = to_t(c_va_n); T_va_t = to_t(T_va_n); u_va_t = to_t(u_va_n)
+
+optimizer = optim.Adam(model.parameters(), lr=1e-3)
+# WarmRestarts: T_0=200, T_mult=2 → restarts at 200, 600, 1400 (마지막은 1000 전)
+scheduler = optim.lr_scheduler.CosineAnnealingWarmRestarts(optimizer, T_0=200, T_mult=2, eta_min=1e-5)
+
+EPOCHS = 1000
+W_PHYS_MAX = 0.0       # v2 실험 결과 Case3 transient data에는 heat eq 부적합 → 비활성화
+W_PHYS_WARMUP = 200
+
+T_range = float(T_va.max() - T_va.min())
+u_range = float(u_va.max() - u_va.min())
+best_comb, best_T, best_u = float('inf'), float('inf'), float('inf')
+log = []
+
+print(f"\n학습 시작 — {EPOCHS} epoch, WarmRestarts(T_0=200, T_mult=2)")
+print("="*60)
+
+for epoch in range(EPOCHS):
+    model.train(); optimizer.zero_grad()
+    c_tr_t.requires_grad_(True)
+    T_pred, u_pred = model(c_tr_t)
+    mse_T = torch.mean((T_pred - T_tr_t)**2)
+    mse_u = torch.mean((u_pred - u_tr_t)**2)
+    T_phys = T_pred * T_s + T_m
+    phys = model.heat_equation_residual(T_phys, c_tr_t)
+    w_phys = W_PHYS_MAX * min(1.0, epoch / max(1, W_PHYS_WARMUP))
+    loss = mse_T + mse_u + w_phys * phys
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+    optimizer.step(); scheduler.step()
+
+    if epoch % 50 == 0 or epoch == EPOCHS - 1:
+        model.eval()
+        with torch.no_grad():
+            T_vp, u_vp = model(c_va_t)
+        T_vp_d = T_vp.cpu().numpy() * T_s + T_m
+        u_vp_d = u_vp.cpu().numpy() * u_s + u_m
+        T_nmae = float(np.mean(np.abs(T_vp_d - T_va)) / T_range)
+        u_nmae = float(np.mean(np.abs(u_vp_d - u_va)) / u_range)
+        comb = 0.5*T_nmae + 0.5*u_nmae
+        print(f"[Ep {epoch:4d}] loss={loss.item():.3e} phys={phys.item():.2e} "
+              f"w={w_phys:.4f} | T={T_nmae*100:.2f}% u={u_nmae*100:.2f}% "
+              f"comb={comb*100:.2f}% lr={scheduler.get_last_lr()[0]:.2e}")
+        if comb < best_comb:
+            best_comb, best_T, best_u = comb, T_nmae, u_nmae
+            torch.save({'model_state_dict': model.state_dict(), 'epoch': epoch,
+                        'T_nmae': T_nmae, 'uvw_nmae': u_nmae, 'combined': comb},
+                       output_dir / "best_model.pt")
+        log.append({'epoch': epoch, 'loss': loss.item(), 'phys_res': phys.item(),
+                    'w_phys': w_phys, 'T_nmae': T_nmae, 'uvw_nmae': u_nmae,
+                    'combined': comb, 'lr': scheduler.get_last_lr()[0]})
+
+pd.DataFrame(log).to_csv(output_dir / "training_log.csv", index=False)
+print(f"\n[v3 최적] T={best_T*100:.2f}% u={best_u*100:.2f}% comb={best_comb*100:.2f}%")
+print(f"저장: {output_dir}")

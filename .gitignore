@@ -1,0 +1,98 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Virtual Environment
+09_external_libs/pytorch-env/
+venv/
+ENV/
+env/
+.venv
+
+# PyTorch Models & Checkpoints
+10_model_checkpoints/checkpoints/*.pt
+10_model_checkpoints/checkpoints_backup_*/*.pt
+*.pth
+*.ckpt
+
+# Output Files
+04_outputs/animations/*.mp4
+04_outputs/animations/*.gif
+04_outputs/animations/*.avi
+04_outputs/training_plots/*.png
+04_outputs/error_analysis/*.png
+04_outputs/simulation_frames/*.png
+04_outputs/visualization_results/*.png
+04_outputs/frame_data/*.npy
+04_outputs/logs_data/*.log
+04_outputs/logs_data/*.json
+
+# Temporary Files
+08_temp_files/*
+*.tmp
+*.temp
+.cache/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Data Files (large datasets)
+data/**/*.tfrecord
+data/**/*.pkl
+data/**/*.h5
+data/**/*.hdf5
+
+# Documentation builds
+docs/_build/
+site/
+
+# Test coverage
+.coverage
+htmlcov/
+.pytest_cache/
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Logs
+*.log
+logs/
+*.out
+*.err
+
+# Backup files
+*.bak
+*.backup
+*~

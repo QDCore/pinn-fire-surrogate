@@ -1,0 +1,15 @@
+{
+  "method": "AB_bc_loss + lbfgs_extended",
+  "best_T_nmae": 0.001245383289642632,
+  "best_uvw_nmae": 0.0005486521986313164,
+  "best_combined": 0.0008970177441369742,
+  "best_epoch": 749,
+  "elapsed_seconds": 4730.708335876465,
+  "weights": {
+    "data": 1.0,
+    "heat_max": 0.0001,
+    "eq_max": 0.0001,
+    "ic_max": 0.01,
+    "bc_max": 0.01
+  }
+}

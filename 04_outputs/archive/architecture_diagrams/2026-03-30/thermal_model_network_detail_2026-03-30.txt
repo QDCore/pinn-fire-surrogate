@@ -1,0 +1,118 @@
+ThermalDeformationPINN Network Detail (Current Research Model)
+Date: 2026-03-30
+Source: 01_core_models/thermal_pinn_model.py
+
+============================================================
+1) MODEL OVERVIEW
+============================================================
+- Model Name: ThermalDeformationPINN
+- Input: coords (x, y, z, t) in transient mode, shape (N, 4)
+- Output:
+  - Temperature: T (N, 1)
+  - Displacement: uvw = (u, v, w), shape (N, 3)
+- Core design: Shared trunk + separated branches (temperature/displacement)
+
+============================================================
+2) NETWORK TOPOLOGY
+============================================================
+A. Shared Trunk
+- Structure: 5 layers (Linear + Tanh)
+- Layer details:
+  1) Linear(4 -> 256) + Tanh
+  2) Linear(256 -> 256) + Tanh
+  3) Linear(256 -> 256) + Tanh
+  4) Linear(256 -> 256) + Tanh
+  5) Linear(256 -> 256) + Tanh
+- Output feature: h (shared representation)
+
+B. Temperature Branch
+- Structure: 4 layers (Linear + Tanh)
+- Layer details:
+  1) Linear(256 -> 256) + Tanh
+  2) Linear(256 -> 256) + Tanh
+  3) Linear(256 -> 256) + Tanh
+  4) Linear(256 -> 256) + Tanh
+- Head:
+  - head_T: Linear(256 -> 1)
+  - Raw output: T_raw
+
+C. Displacement Branch
+- Structure: 3 layers (Linear + Tanh)
+- Layer details:
+  1) Linear(256 -> 256) + Tanh
+  2) Linear(256 -> 256) + Tanh
+  3) Linear(256 -> 256) + Tanh
+- Head:
+  - head_u: Linear(256 -> 3)
+  - Output: uvw = (u, v, w)
+
+============================================================
+3) HARD BOUNDARY CONDITION (TEMPERATURE)
+============================================================
+If hard_bc_temp=True, temperature output is transformed as:
+
+- x := coords[:, 0:1]
+- xi := clamp((x - bc_x_min) / (bc_x_max - bc_x_min + 1e-12), 0, 1)
+- T_base := temp_bc_hot*(1 - xi) + temp_bc_cold*xi
+- Final T := T_base + xi*(1 - xi)*T_raw
+
+Effect:
+- Enforces temperature BC at x=bc_x_min and x=bc_x_max by construction.
+- Keeps interior flexibility through T_raw term.
+
+============================================================
+4) LEARNABLE PHYSICAL PARAMETERS
+============================================================
+Model includes global trainable physics parameters:
+- raw_E      -> E      = E_scale * sigmoid(raw_E)
+- raw_nu     -> nu     = 0.49 * sigmoid(raw_nu)
+- raw_alpha  -> alpha  = alpha_scale * sigmoid(raw_alpha)
+- raw_k      -> k      = k_scale * sigmoid(raw_k)
+
+Typical scales in code:
+- E_scale = 2e11
+- alpha_scale = 1.2e-5
+- k_scale = 50.0
+- T_ref = 20.0
+
+============================================================
+5) PHYSICS RESIDUALS USED FOR TRAINING
+============================================================
+A. Heat residual (steady)
+- k * Laplacian(T) = 0
+
+B. Heat residual (transient)
+- rho_cp * dT/dt - k * Laplacian(T) = 0
+
+C. Mechanical equilibrium residual
+- div(sigma) = 0
+- sigma uses E, nu, alpha, and temperature-induced strain terms
+
+D. Boundary loss
+- MSE(pred, target)
+
+============================================================
+6) WHY THIS SPLIT DESIGN
+============================================================
+- Shared trunk captures common space-time representation.
+- Temp branch specializes for thermal field behavior.
+- Disp branch specializes for displacement field behavior.
+- Branch split reduces task interference while preserving parameter efficiency.
+
+============================================================
+7) QUICK ASCII FLOW
+============================================================
+Input (x,y,z,t)
+   |
+   v
+[Shared Trunk: 5 x (Linear+Tanh)]
+   |
+   +--> [Temp Branch: 4 x (Linear+Tanh)] --> [Head_T 256->1] --> T_raw --> [Hard BC] --> T
+   |
+   +--> [Disp Branch: 3 x (Linear+Tanh)] --> [Head_u 256->3] -------------------------> (u,v,w)
+
+(Physical params E, nu, alpha, k are jointly learned and used in PDE residual losses)
+
+============================================================
+END
+============================================================
