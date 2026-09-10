@@ -91,13 +91,27 @@ pip install -r requirements.txt
 
 ---
 
+## 진행 현황 (2026-09-11)
+
+| 단계 | 상태 |
+|:--|:--|
+| 환경 구축 | ✅ `.venv` + torch 2.14.0+cu126, RTX 4060 Ti |
+| 선행연구 재현 검증 | ✅ 논문 대비 4~6% 이내 일치 → [`01_followup/REPRODUCTION.md`](01_followup/REPRODUCTION.md) |
+| **W1** 4종 화재 데이터 | ✅ 48,000점 생성 → `01_followup/src/generate_multifire_dataset.py` |
+| **W2** `CoupledPINN_4D_Param` + D₀ baseline | ⬜ 다음 |
+| W3~W10 | ⬜ |
+
+### 재현 검증 요약
+- 데이터 생성: 논문과 완전 일치 (dt=0.3544s, 1693 step, N=12,000)
+- 단일 seed 평균 결합 NMAE **0.0875%** (논문 0.0915%)
+- 3-seed 앙상블 결합 NMAE **0.0529%** (확장 원고 0.0562%)
+- → 후속연구 baseline 기준선: 0.0875% (단일) / 0.0529% (앙상블)
+
 ## 다음 할 일
 
-후속연구 개요의 10주 일정 중 **W1부터**:
-
-1. **환경 구축** — venv + torch(CUDA)
-2. **선행연구 재현 확인** — `generate_iso834_cube.py` 실행 → CSV 생성 → 짧은 학습으로 파이프라인 생존 확인
-3. **W1** — `generate_multifire_dataset.py`: 4종 화재 곡선 합성 데이터 48,000점
+후속연구 개요의 10주 일정 중 **W2**:
+`CoupledPINN_4D_Param` 구현(입력에 화재 조건 4차원 추가) → Phase D₀ baseline 학습 →
+4종 화재별 NMAE 및 LOO 일반화 진단
 
 핵심 재활용 자산:
 - `02_prior_work/transient_common.py` — `CoupledPINN_4D`, 과도 열전도 잔차, 열탄성 평형 ∇·σ, NMAE 평가
