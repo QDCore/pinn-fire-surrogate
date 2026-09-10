@@ -1,88 +1,91 @@
-# PINN Deforming Plate Project
+# PINN 열-기계 연성 연구
 
-## 📁 프로젝트 구조
+> **현재 목표: 후속연구 완성** — 4종 표준 화재 곡선을 단일 파라메트릭 PINN으로 처리
+> 작업 공간은 [`01_followup/`](01_followup/)
+
+---
+
+## 프로젝트 현황
+
+연구는 세 세대로 진행됐다. **후속연구(4세대)가 개요만 작성된 채 중단된 상태**이며, 이것이 현재 마무리 대상이다.
+
+| 세대 | 시기 | 내용 | 상태 |
+|:--|:--|:--|:--|
+| **v1** deforming_plate | 2025-11 | 외력에 의한 변형·응력 예측. MeshGraphNets 데이터셋 | 🗄️ KIIS 추계 발표 후 폐기 |
+| **v2** thermal baseline | 2025-12 ~ 2026-03 | 열-기계 연성 PINN 도입. case1~4, phase1~3, ablation | ✅ 완료 |
+| **v3** fire scenario | 2026-03 ~ 2026-04 | ISO 834 화재곡선 + 4D 시공간. Fourier·RAR·LBFGS·앙상블 | ✅ **KIIS Spring 2026 논문** |
+| **v4** 후속연구 | 2026-06 ~ | 4종 화재 파라메트릭 + LOO 일반화 | ⏸️ **개요만, 중단** |
+
+### v3 (선행연구) 달성 지표
+- 검증 결합 NMAE **0.0562%** (T 0.079%, u 0.033%)
+- FDM 대비 **49배** 가속 (N=1,000 query)
+- 한계: 단일 화재·단일 형상·단일 물성 → 조건이 바뀌면 전체 재학습 필요
+
+### v4 (후속연구) 목표
+그 한계의 해소. ISO 834 / ASTM E119 / HC / RWS 4종을 **한 모델로** 처리하고,
+학습하지 않은 화재 곡선까지 외삽(leave-one-fire-out)되는지 검증한다.
+자세한 계획: [`01_followup/후속연구_개요.md`](01_followup/후속연구_개요.md)
+
+---
+
+## 폴더 구조
 
 ```
-defor_Current_Task/
-├── 📂 defor_project/              ← 메인 PINN 프로젝트
-│   ├── 01_core_models/           # PINN 모델 정의 및 학습 스크립트
-│   ├── 02_simulators/            # 시뮬레이터 (basic, 3d, realtime, comparison)
-│   ├── 03_animations/            # 애니메이션 생성 도구
-│   ├── 04_outputs/               # 프로젝트 출력 결과물
-│   ├── 05_tests/                 # 테스트 스크립트
-│   ├── 06_documentation/         # 프로젝트 문서
-│   ├── 07_scripts/               # 실행 스크립트
-│   ├── 10_model_checkpoints/     # 학습된 모델
-│   └── data/deforming_plate/     # 데이터셋 (✓ 정리 완료)
-│       ├── meta.json             # 메타데이터
-│       ├── train.tfrecord        # 학습 데이터 (9.4GB)
-│       ├── valid.tfrecord        # 검증 데이터 (756MB)
-│       └── test.tfrecord         # 테스트 데이터 (768MB)
+├── 01_followup/         ★ 후속연구 작업 공간 (여기서 작업)
+│   ├── 후속연구_개요.md      연구 계획서 — 시작점
+│   ├── src/                  구현 코드
+│   ├── data/                 생성 데이터셋
+│   └── outputs/              학습 결과
 │
-├── 📂 visualizations/             # 시각화 결과물 (PNG, GIF, HTML)
-├── 📂 visualization_scripts/      # 시각화 스크립트 (Python)
-├── 📂 paper_documents/            # 논문 관련 문서 (MD, TEX)
-├── 📂 figures/                    # 추가 그림 파일
-└── 📂 04_outputs/                 # 공통 출력 폴더
-
+├── 02_prior_work/       선행연구 코드 78개 — 재활용 자산
+│                        (평면 구조 유지: import 관계 보존을 위해 쪼개지 않음)
+│                        세대별 지도는 02_prior_work/README.md
+│
+├── 03_archive_v1_deform/  폐기된 v1 트랙 (deforming_plate)
+├── 04_papers/             논문 초안·발표자료·PPT
+├── 05_results/            실험 산출물 (v1/v2/v3별 분리되어 있음)
+├── 06_analysis/           분석 스크립트·리포트·실행 로그
+├── 00_docs/               설치 가이드·과거 구조 문서
+└── data/                  v1용 tfrecord (후속연구에는 불필요)
 ```
 
-## 🎯 주요 기능
+---
 
-- **PINN 모델**: Physics-Informed Neural Network를 이용한 판 변형 예측
-- **데이터셋**: MeshGraphNets deforming_plate 데이터셋 (DeepMind Research)
-- **시뮬레이터**: 실시간/3D 시뮬레이션 도구
-- **시각화**: 학습 결과 및 예측 시각화
+## 환경
 
-## 🚀 빠른 시작
+- **GPU**: RTX 4060 Ti 8GB (CUDA 사용 가능 확인됨)
+- **Python**: 3.12
+- **TensorFlow 불필요** — 열-기계 트랙은 tfrecord를 쓰지 않는다.
+  데이터는 FDM 스크립트로 직접 생성한다 (`02_prior_work/generate_iso834_cube.py`)
 
-### 1. 데이터셋 확인
 ```bash
-cd defor_project/data/deforming_plate
-python ../../validate_dataset.py
+pip install -r requirements.txt
 ```
 
-### 2. 모델 학습
-```bash
-cd defor_project
-python 01_core_models/train_pinn_deform.py
-```
+> ⚠️ `requirements.txt`에는 v1 잔재(streamlit, opencv 등)가 섞여 있다.
+> 후속연구에 실제 필요한 것은 torch / numpy / pandas / matplotlib 뿐이다.
 
-### 3. 시뮬레이터 실행
-```bash
-streamlit run 02_simulators/basic_simulators/pinn_simulator.py
-```
+---
 
-## 📊 데이터셋 정보
+## 다음 할 일
 
-- **출처**: [DeepMind Research - MeshGraphNets](https://github.com/deepmind/deepmind-research/tree/master/meshgraphnets)
-- **총 크기**: ~10.9 GB
-- **레코드 수**: 
-  - Train: 1000개 시퀀스
-  - Valid: 100개 시퀀스
-  - Test: 100개 시퀀스
+후속연구 개요의 10주 일정 중 **W1부터**:
 
-## 📝 정리 내역 (2025-12-30)
+1. **환경 구축** — venv + torch(CUDA)
+2. **선행연구 재현 확인** — `generate_iso834_cube.py` 실행 → CSV 생성 → 짧은 학습으로 파이프라인 생존 확인
+3. **W1** — `generate_multifire_dataset.py`: 4종 화재 곡선 합성 데이터 48,000점
 
-### 변경 사항
-1. ✅ 폴더명 변경: `defor - 복사본` → `defor_project`
-2. ✅ 루트 파일 정리: 시각화/문서 파일을 카테고리별 폴더로 이동
-3. ✅ 데이터 파일 정리: 중복 및 백업 파일 삭제
-4. ✅ 프로젝트 구조 문서화
+핵심 재활용 자산:
+- `02_prior_work/transient_common.py` — `CoupledPINN_4D`, 과도 열전도 잔차, 열탄성 평형 ∇·σ, NMAE 평가
+- `02_prior_work/run_optionABC_ensemble.py` — Adam→LBFGS + 3-seed 앙상블 학습 루프
+- `02_prior_work/generate_iso834_cube.py` — FDM 데이터 생성기 (W1에서 4종으로 확장)
 
-### 삭제된 파일
-- `train-002 (1).tfrecord` (중복)
-- `train.tfrecord.backup` (불완전한 백업)
-- `valid.tfrecord.backup` (사용됨)
-- `meta.json.backup` (불필요)
+---
 
-## 📖 추가 문서
+## 주의사항
 
-자세한 설치 및 사용 방법은 다음 문서를 참고하세요:
-- [defor_project/INSTALL.md](defor_project/INSTALL.md) - 설치 가이드
-- [defor_project/README_STRUCTURE.md](defor_project/README_STRUCTURE.md) - 상세 폴더 구조
-
-## 🔗 관련 링크
-
-- DeepMind Research: https://github.com/deepmind/deepmind-research
-- MeshGraphNets Paper: https://arxiv.org/abs/2010.03409
+- **데이터 CSV가 없다.** `data/thermal_fea_synthetic/*.csv`는 Drive 백업에 포함되지 않았다.
+  단, 생성 스크립트가 있으므로 언제든 재생성 가능하다.
+- **v1 트랙의 옛 논문 수치(R² 0.9987, FEM 7.2배 등)는 근거가 확인되지 않았다.**
+  v3 지표(NMAE 0.0562%)는 실험 로그가 남아 있어 신뢰 가능하다.
+- 원본 로컬 사본은 소실됐고 Drive 백업에서 복구했다. git 이력의 첫 커밋이 복구 직후 원본 상태다.
