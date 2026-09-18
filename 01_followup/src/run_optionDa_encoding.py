@@ -37,6 +37,9 @@ from multifire_common import (  # noqa: E402
     heat_transient_residual, heat_transient_residual_per_point, load_multifire_dataset,
     sample_ic_coords,
 )
+from physics_scaled import (  # noqa: E402
+    equilibrium_residual_phys, heat_residual_phys, heat_residual_phys_per_point,
+)
 
 # -- 선행 Option ABC / D₀ 와 동일한 설정 --
 BATCH = 2048
@@ -63,6 +66,13 @@ def parse_args():
     ap = argparse.ArgumentParser(description="Phase Dα 화재 인코딩 실험")
     ap.add_argument("--data", default="01_followup/data/multifire/multifire_all.csv")
     ap.add_argument("--fire-encoding", choices=ENCODINGS, default="curve")
+    ap.add_argument("--physics-coords", choices=("norm", "phys"), default="norm",
+                    help="PDE 잔차의 미분 좌표계. norm=선행과 동일(정규화 좌표), phys=실제 좌표(m,s)")
+    ap.add_argument("--w-heat", type=float, default=1.0, help="열전도 손실 가중치 배율")
+    ap.add_argument("--w-eq", type=float, default=1.0, help="평형 손실 가중치 배율")
+    ap.add_argument("--lbfgs-physics", action="store_true",
+                    help="LBFGS 단계에도 물리 항을 포함한다. 선행은 데이터 손실만 쓰므로 "
+                         "최종 모델이 순수 데이터 적합이 된다 - 그 구조를 바꾸는 옵션")
     ap.add_argument("--holdout", choices=FIRE_ORDER, default=None,
                     help="LOO 실험: 이 화재를 학습에서 빼고 평가만 한다")
     ap.add_argument("--seed", type=int, default=42)
@@ -88,7 +98,7 @@ def train(args, tag, out, train_fires, device):
     n_params = sum(p.numel() for p in model.parameters())
     held = [f for f in FIRE_ORDER if f not in train_fires]
     print("=" * 70)
-    print(f"[{tag}] Phase Dα  인코딩={enc}  device={device}")
+    print(f"[{tag}] 인코딩={enc}  물리좌표={args.physics_coords}  device={device}")
     print(f"  학습 화재: {[FIRE_LABEL[f] for f in train_fires]}")
     if held:
         print(f"  LOO 제외: {[FIRE_LABEL[f] for f in held]}")
@@ -106,6 +116,15 @@ def train(args, tag, out, train_fires, device):
     u_s_t, u_m_t = to_t(D["u_s"]), to_t(D["u_m"])
     N = len(c_tr_t)
     c_s_t_scale, c_m_t_shift = float(D["c_s"][3]), float(D["c_m"][3])
+    c_s_vec = to_t(D["c_s"])                      # 실제 좌표 잔차용 스케일 (x,y,z,t)
+    if args.physics_coords == "phys":
+        def heat_res(T, c):      return heat_residual_phys(T, c, c_s_vec)
+        def heat_res_pp(T, c):   return heat_residual_phys_per_point(T, c, c_s_vec)
+        def eq_res(T, u, c):     return equilibrium_residual_phys(T, u, c, c_s_vec)
+    else:
+        heat_res, heat_res_pp, eq_res = (heat_transient_residual,
+                                         heat_transient_residual_per_point,
+                                         equilibrium_residual_4d)
 
     # 학습·검증 데이터의 화재 인코딩 (시간 미분이 필요 없으므로 미리 계산)
     with torch.no_grad():
@@ -206,14 +225,15 @@ def train(args, tag, out, train_fires, device):
                 cand = torch.randperm(N, device=device)[:N_DENSE]
                 c_cand = c_tr_t[cand].detach().clone().requires_grad_(True)
                 T_n_c, _ = model(c_cand, feats_from_norm(c_cand, fid_tr_t[cand]))
-                score = heat_transient_residual_per_point(T_n_c * T_s_t + T_m_t, c_cand)
+                score = heat_res_pp(T_n_c * T_s_t + T_m_t, c_cand)
                 top = torch.topk(score, min(RAR_TOPM, len(score))).indices
                 collo_idx = torch.unique(torch.cat([collo_idx, cand[top]]))
                 del c_cand, T_n_c, score
 
             perm = torch.as_tensor(rng.permutation(N), device=device, dtype=torch.long)
             ramp = min(1.0, epoch / max(1, WARMUP))
-            w_h, w_e, w_i, w_bc = W_HEAT * ramp, W_EQ * ramp, W_IC * ramp, W_BC * ramp
+            w_h, w_e = W_HEAT * ramp * args.w_heat, W_EQ * ramp * args.w_eq
+            w_i, w_bc = W_IC * ramp, W_BC * ramp
             el, nb = 0.0, 0
             for start in range(0, N, BATCH):
                 idx = perm[start:start + BATCH]
@@ -228,8 +248,8 @@ def train(args, tag, out, train_fires, device):
                     T_sub, u_sub = model(c_sub, feats_from_norm(c_sub, fid_tr_t[pick]))
                     T_phys = T_sub * T_s_t + T_m_t
                     u_phys = u_sub * u_s_t + u_m_t
-                    L_h = heat_transient_residual(T_phys, c_sub)
-                    L_e = equilibrium_residual_4d(T_phys, u_phys, c_sub)
+                    L_h = heat_res(T_phys, c_sub)
+                    L_e = eq_res(T_phys, u_phys, c_sub)
                     c_ic = sample_ic_coords(D, N_IC, device)
                     fid_ic = rand_fire(N_IC)
                     with torch.no_grad():   # t=0 에서 sqrt 미분 발산을 피한다 (IC 는 미분 불필요)
@@ -268,10 +288,35 @@ def train(args, tag, out, train_fires, device):
     lbfgs = optim.LBFGS(model.parameters(), lr=0.5, max_iter=20, history_size=100,
                         tolerance_grad=1e-12, tolerance_change=1e-15, line_search_fn="strong_wolfe")
 
+    # LBFGS 에 물리 항을 넣을 경우, 목적함수가 매 호출마다 흔들리면 line search 가 깨진다.
+    # 따라서 collocation/IC/BC 점을 한 번만 뽑아 고정한다.
+    if args.lbfgs_physics:
+        _pick = collo_idx[torch.randperm(len(collo_idx), device=device)[:1024]]
+        _c_lb = c_tr_t[_pick].detach().clone().requires_grad_(True)
+        _fid_lb = fid_tr_t[_pick]
+        _c_ic = sample_ic_coords(D, N_IC, device)
+        with torch.no_grad():
+            _f_ic = fire_features(torch.zeros(N_IC, device=device), rand_fire(N_IC), enc)
+        _c_bc, _t_bc = sample_bc_coords(N_BC)
+        _fid_bc = rand_fire(len(_c_bc))
+        with torch.no_grad():
+            _f_bc = fire_features(_t_bc, _fid_bc, enc)
+            _bc_target = fire_curve_torch(_t_bc, _fid_bc)
+        print(f"  LBFGS 물리 항 활성 (collocation {len(_pick)}점 고정)", flush=True)
+
     def closure():
         lbfgs.zero_grad()
         T_pred, u_pred = model(c_tr_t, f_tr_t)
         l_ = torch.mean((T_pred - T_tr_t) ** 2) + torch.mean((u_pred - u_tr_t) ** 2)
+        if args.lbfgs_physics:
+            T_s_, u_s_ = model(_c_lb, feats_from_norm(_c_lb, _fid_lb))
+            Tp_, up_ = T_s_ * T_s_t + T_m_t, u_s_ * u_s_t + u_m_t
+            l_ = l_ + W_HEAT * args.w_heat * heat_res(Tp_, _c_lb)
+            l_ = l_ + W_EQ * args.w_eq * eq_res(Tp_, up_, _c_lb)
+            T_ic_, _ = model(_c_ic, _f_ic)
+            l_ = l_ + W_IC * torch.mean((T_ic_ * T_s_t + T_m_t - T_REF) ** 2) / (D["T_s"] ** 2 + 1e-12)
+            T_bc_, _ = model(_c_bc, _f_bc)
+            l_ = l_ + W_BC * torch.mean((T_bc_.squeeze(-1) * T_s_t + T_m_t - _bc_target) ** 2) / (D["T_s"] ** 2 + 1e-12)
         l_.backward()
         return l_
 
@@ -292,7 +337,9 @@ def train(args, tag, out, train_fires, device):
     save_figure(R, out / "nmae_by_fire_time.png", tag)
     report(R, tag, state, enc)
     metrics = {
-        "phase": "Da", "tag": tag, "seed": seed, "fire_encoding": enc,
+        "phase": "Db" if args.physics_coords == "phys" else "Da", "tag": tag, "seed": seed,
+        "fire_encoding": enc, "physics_coords": args.physics_coords,
+        "w_heat_mult": args.w_heat, "w_eq_mult": args.w_eq, "lbfgs_physics": args.lbfgs_physics,
         "train_fires": train_fires, "held_out": held,
         "n_train": int(len(D["c_tr_n"])), "n_val": int(len(D["c_va_n"])), "n_params": int(n_params),
         "epochs_adam": args.epochs_adam, "lbfgs_steps": args.lbfgs_steps,
@@ -354,7 +401,16 @@ def main():
     args = parse_args()
     train_fires = [f for f in FIRE_ORDER if f != args.holdout]
     suffix = f"loo-{args.holdout}" if args.holdout else "all"
-    tag = args.tag or f"Da_{args.fire_encoding}_{suffix}_seed{args.seed}"
+    prefix = "Db" if args.physics_coords == "phys" else "Da"
+    pt = "_phys" if args.physics_coords == "phys" else ""
+    extra = ""
+    if args.lbfgs_physics:
+        extra += "_lb"
+    if args.w_heat != 1.0:
+        extra += f"_wh{args.w_heat:g}"
+    if args.w_eq != 1.0:
+        extra += f"_we{args.w_eq:g}"
+    tag = args.tag or f"{prefix}_{args.fire_encoding}{pt}{extra}_{suffix}_seed{args.seed}"
     out = Path(args.out_root) / tag
     out.mkdir(parents=True, exist_ok=True)
     if (out / "metrics.json").exists() and not args.no_resume:
