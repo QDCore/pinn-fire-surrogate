@@ -99,7 +99,8 @@ pip install -r requirements.txt
 | 선행연구 재현 검증 | ✅ 논문 대비 4~6% 이내 일치 → [`01_followup/REPRODUCTION.md`](01_followup/REPRODUCTION.md) |
 | **W1** 4종 화재 데이터 | ✅ 48,000점 생성 → `01_followup/src/generate_multifire_dataset.py` |
 | **W2** `CoupledPINN_4D_Param` + D₀ baseline | ✅ 4종 평균 결합 NMAE **0.0754%** (ISO 834 0.0807%, 단일 화재 모델 0.0896%보다 좋음) → [`01_followup/D0_REPORT.md`](01_followup/D0_REPORT.md) |
-| D₀ LOO 일반화 (4회) | ⬜ 대기 — 실행 여부 결정 필요 (약 3~4시간) |
+| D₀ LOO 일반화 (4회) | ✅ held-out 평균 **14.96%** — one-hot은 외삽 불가(구조적 원인 규명) |
+| **W3** Dα 연속 인코딩 + LOO (5회) | ✅ held-out 평균 **3.30%** (4.5배 개선). ISO·ASTM 0.3%대 목표 달성, HC·RWS 미해결 → [`01_followup/DA_REPORT.md`](01_followup/DA_REPORT.md) |
 | W3~W10 | ⬜ |
 
 ### 재현 검증 요약
@@ -108,11 +109,26 @@ pip install -r requirements.txt
 - 3-seed 앙상블 결합 NMAE **0.0529%** (확장 원고 0.0562%)
 - → 후속연구 baseline 기준선: 0.0875% (단일) / 0.0529% (앙상블)
 
+## 핵심 결과 (2026-09-18)
+
+화재 조건 인코딩이 일반화를 지배한다. 학습 절차를 그대로 두고 인코딩만 바꿨을 때:
+
+| 제외한 화재 | one-hot | curve(연속) | 판정 |
+|:--|--:|--:|:--|
+| ISO 834 | 18.80% | **0.34%** | ✅ 목표 달성 |
+| ASTM E119 | 21.51% | **0.29%** | ✅ 목표 달성 |
+| HC | 8.99% | 8.89% | ❌ 개선 없음 |
+| RWS | 10.53% | 3.67% | △ 부분 개선 |
+
+성패는 **빠진 화재의 인코딩이 학습 범위 안(내삽)이냐 밖(외삽)이냐**로 갈렸다.
+
 ## 다음 할 일
 
-1. **D₀ LOO 4회** — 화재 하나씩 빼고 학습해 외삽 성능 측정 (`run_optionD0_baseline.py --holdout <화재>`)
-2. **W3 진단 → α 기법 선정** — 후보: 물리 잔차의 좌표 스케일 정합 / HC 초기 구간 대응 / LBFGS 연장
-   (근거는 [`01_followup/D0_REPORT.md`](01_followup/D0_REPORT.md) 6·8절)
+1. **HC·RWS 실패 대응 (Dβ)** — 1순위는 물리 잔차의 좌표 스케일 정합.
+   데이터가 없는 영역을 물리가 붙잡아주는 것이 외삽의 본래 목적인데 현재 잔차는 작동하지 않는다
+2. **`static` 인코딩 비교** (약 5시간)
+3. **seed 추가** — 결론 확정에는 최소 3 seed
+   (근거는 [`01_followup/DA_REPORT.md`](01_followup/DA_REPORT.md) 4·6절)
 
 핵심 재활용 자산:
 - `02_prior_work/transient_common.py` — `CoupledPINN_4D`, 과도 열전도 잔차, 열탄성 평형 ∇·σ, NMAE 평가
